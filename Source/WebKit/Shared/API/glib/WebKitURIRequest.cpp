@@ -20,6 +20,7 @@
 #include "config.h"
 #include "WebKitURIRequest.h"
 
+#include "WebKitEnumTypes.h"
 #include "WebKitURIRequestPrivate.h"
 #include <WebCore/GUniquePtrSoup.h>
 #include <glib/gi18n-lib.h>
@@ -29,6 +30,7 @@
 enum {
     PROP_0,
     PROP_URI,
+    PROP_KIND,
     N_PROPERTIES,
 };
 
@@ -51,6 +53,7 @@ struct _WebKitURIRequestPrivate {
     UTF8CString uri;
     const char* httpMethod;
     GUniquePtr<SoupMessageHeaders> httpHeaders;
+    WebKitURIRequestKind kind { WEBKIT_URI_REQUEST_KIND_SUBRESOURCE };
 };
 
 WEBKIT_DEFINE_FINAL_TYPE(WebKitURIRequest, webkit_uri_request, G_TYPE_OBJECT, GObject)
@@ -62,6 +65,9 @@ static void webkitURIRequestGetProperty(GObject* object, guint propId, GValue* v
     switch (propId) {
     case PROP_URI:
         g_value_set_string(value, webkit_uri_request_get_uri(request));
+        break;
+    case PROP_KIND:
+        g_value_set_enum(value, webkit_uri_request_get_kind(request));
         break;
     default:
         G_OBJECT_WARN_INVALID_PROPERTY_ID(object, propId, paramSpec);
@@ -76,14 +82,27 @@ static void webkitURIRequestSetProperty(GObject* object, guint propId, const GVa
     case PROP_URI:
         webkit_uri_request_set_uri(request, g_value_get_string(value));
         break;
+    case PROP_KIND:
+        request->priv->kind = static_cast<WebKitURIRequestKind>(g_value_get_enum(value));
+        break;
     default:
         G_OBJECT_WARN_INVALID_PROPERTY_ID(object, propId, paramSpec);
     }
 }
 
+static void webkitURIRequestConstructed(GObject* object)
+{
+    G_OBJECT_CLASS(webkit_uri_request_parent_class)->constructed(object);
+
+    WebKitURIRequest* request = WEBKIT_URI_REQUEST(object);
+    if (request->priv->kind == WEBKIT_URI_REQUEST_KIND_DNS_PREFETCH && !request->priv->resourceRequest.url().isEmpty())
+        request->priv->resourceRequest.setURL(URL());
+}
+
 static void webkit_uri_request_class_init(WebKitURIRequestClass* requestClass)
 {
     GObjectClass* objectClass = G_OBJECT_CLASS(requestClass);
+    objectClass->constructed = webkitURIRequestConstructed;
     objectClass->get_property = webkitURIRequestGetProperty;
     objectClass->set_property = webkitURIRequestSetProperty;
 
@@ -98,6 +117,14 @@ static void webkit_uri_request_class_init(WebKitURIRequestClass* requestClass)
             nullptr, nullptr,
             "about:blank",
             static_cast<GParamFlags>(WEBKIT_PARAM_READWRITE | G_PARAM_CONSTRUCT));
+
+    sObjProperties[PROP_KIND] =
+        g_param_spec_enum(
+            "kind",
+            nullptr, nullptr,
+            WEBKIT_TYPE_URI_REQUEST_KIND,
+            WEBKIT_URI_REQUEST_KIND_SUBRESOURCE,
+            static_cast<GParamFlags>(G_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY));
 
     g_object_class_install_properties(objectClass, N_PROPERTIES, sObjProperties.data());
 }
@@ -129,6 +156,8 @@ const gchar* webkit_uri_request_get_uri(WebKitURIRequest* request)
 {
     g_return_val_if_fail(WEBKIT_IS_URI_REQUEST(request), 0);
 
+    if (request->priv->kind == WEBKIT_URI_REQUEST_KIND_DNS_PREFETCH)
+        return request->priv->uri.legacyCStringPointer();
     request->priv->uri = makeUTF8CString(request->priv->resourceRequest.url().string());
     return request->priv->uri.legacyCStringPointer();
 }
@@ -145,13 +174,25 @@ void webkit_uri_request_set_uri(WebKitURIRequest* request, const char* uri)
     g_return_if_fail(WEBKIT_IS_URI_REQUEST(request));
     g_return_if_fail(uri);
 
-    URL url { String::fromLatin1(uri) };
-    if (url == request->priv->resourceRequest.url())
+    String string = String::fromLatin1(uri);
+    auto stringUTF8 = makeUTF8CString(string);
+    bool uriChanged = request->priv->uri != stringUTF8;
+    if (uriChanged)
+        request->priv->uri = WTF::move(stringUTF8);
+
+    if (request->priv->kind == WEBKIT_URI_REQUEST_KIND_DNS_PREFETCH) {
+        if (uriChanged)
+            g_object_notify_by_pspec(G_OBJECT(request), sObjProperties[PROP_URI]);
         return;
+    }
 
-    request->priv->resourceRequest.setURL(WTF::move(url));
+    URL url { string };
+    bool urlChanged = url != request->priv->resourceRequest.url();
+    if (urlChanged)
+        request->priv->resourceRequest.setURL(WTF::move(url));
 
-    g_object_notify_by_pspec(G_OBJECT(request), sObjProperties[PROP_URI]);
+    if (uriChanged || urlChanged)
+        g_object_notify_by_pspec(G_OBJECT(request), sObjProperties[PROP_URI]);
 }
 
 /**
@@ -204,9 +245,32 @@ const gchar* webkit_uri_request_get_http_method(WebKitURIRequest* request)
     return request->priv->httpMethod;
 }
 
+/**
+ * webkit_uri_request_get_kind:
+ * @request: a #WebKitURIRequest
+ *
+ * Get the kind of a #WebKitURIRequest.
+ *
+ * Returns: the #WebKitURIRequestKind of @request
+ *
+ * Since: 2.56
+ */
+WebKitURIRequestKind webkit_uri_request_get_kind(WebKitURIRequest* request)
+{
+    g_return_val_if_fail(WEBKIT_IS_URI_REQUEST(request), WEBKIT_URI_REQUEST_KIND_SUBRESOURCE);
+    return request->priv->kind;
+}
+
 WebKitURIRequest* webkitURIRequestCreateForResourceRequest(const ResourceRequest& resourceRequest)
 {
     WebKitURIRequest* uriRequest = WEBKIT_URI_REQUEST(g_object_new(WEBKIT_TYPE_URI_REQUEST, NULL));
+    uriRequest->priv->resourceRequest = resourceRequest;
+    return uriRequest;
+}
+
+WebKitURIRequest* webkitURIRequestCreateForResourceRequest(const ResourceRequest& resourceRequest, WebKitURIRequestKind kind)
+{
+    WebKitURIRequest* uriRequest = WEBKIT_URI_REQUEST(g_object_new(WEBKIT_TYPE_URI_REQUEST, "kind", kind, NULL));
     uriRequest->priv->resourceRequest = resourceRequest;
     return uriRequest;
 }

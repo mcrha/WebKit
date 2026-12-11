@@ -125,6 +125,8 @@ public:
         bool m_wasSchemeOptimisticallyUpgraded : 1 { false };
         IPAddressSpace m_targetAddressSpace { IPAddressSpace::Public };
         ThirdPartyCookieBlockingDecision m_latchedThirdPartyCookieBlockingDecision { ThirdPartyCookieBlockingDecision::None };
+        bool m_isLinkPreload : 1 { false };
+        bool m_isLinkPrefetch : 1 { false };
     };
 
     ResourceRequestBase(RequestData&& requestData)
@@ -258,7 +260,12 @@ public:
 
     ResourceRequestRequester requester() const { return m_requestData.m_requester; }
     void setRequester(ResourceRequestRequester requester) { m_requestData.m_requester = requester; }
-    
+
+    bool isLinkPreload() const { return m_requestData.m_isLinkPreload; }
+    void setIsLinkPreload(bool b) { m_requestData.m_isLinkPreload = b; }
+    bool isLinkPrefetch() const { return m_requestData.m_isLinkPrefetch; }
+    void setIsLinkPrefetch(bool b) { m_requestData.m_isLinkPrefetch = b; }
+
     IPAddressSpace targetAddressSpace() const { return m_requestData.m_targetAddressSpace; }
     void setTargetAddressSpace(IPAddressSpace targetAddressSpace) { m_requestData.m_targetAddressSpace = targetAddressSpace; }
 

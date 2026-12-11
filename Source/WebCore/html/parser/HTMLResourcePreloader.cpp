@@ -75,6 +75,8 @@ CachedResourceRequest PreloadRequest::resourceRequest(Document& document)
     options.integrity = m_integrityAttribute;
     auto request = createPotentialAccessControlRequest(completeURL(document), WTF::move(options), document, crossOriginMode);
     request.setInitiatorType(m_initiatorType);
+    request.setIsLinkPreload();
+    request.resourceRequest().setIsLinkPreload(true);
 
     if (m_scriptIsAsync && m_resourceType == CachedResource::Type::Script && m_scriptType == ScriptType::Classic)
         request.setInternalPriority(DefaultResourceLoadPriority::asyncScript);

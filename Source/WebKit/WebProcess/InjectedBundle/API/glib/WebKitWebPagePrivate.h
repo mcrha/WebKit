@@ -21,10 +21,13 @@
 
 #include "APIDictionary.h"
 #include "UserMessage.h"
+#include "WebKitURIRequest.h"
 #include "WebKitWebPage.h"
 #include "WebPage.h"
 
 WebKitWebPage* webkitWebPageCreate(WebKit::WebPage*);
 void webkitWebPageDidReceiveUserMessage(WebKitWebPage*, WebKit::UserMessage&&, CompletionHandler<void(WebKit::UserMessage&&)>&&);
 WebKit::WebPage* webkitWebPageGetPage(WebKitWebPage*);
+bool webkitWebPageShouldAllowRequest(WebKit::WebPage&, WebKit::WebFrame&, WebCore::ResourceRequest&, WebKitURIRequestKind);
+bool webkitWebPageShouldAllowDNSPrefetch(WebKit::WebPage&, String& hostname);
 

@@ -25,6 +25,8 @@
 
 #include "config.h"
 #include "WebLoaderStrategy.h"
+#include "../InjectedBundle/API/glib/WebKitWebPagePrivate.h"
+#include "../../Shared/API/glib/WebKitURIRequestPrivate.h"
 
 #include "HangDetectionDisabler.h"
 #include "Logging.h"
@@ -1051,6 +1053,12 @@ void WebLoaderStrategy::preconnectTo(FrameLoader& frameLoader, ResourceRequest&&
 void WebLoaderStrategy::preconnectTo(WebCore::ResourceRequest&& request, WebPage& webPage, WebFrame& webFrame, WebCore::StoredCredentialsPolicy storedCredentialsPolicy, ShouldPreconnectAsFirstParty shouldPreconnectAsFirstParty, PreconnectCompletionHandler&& completionHandler)
 {
     if (RefPtr corePage = webPage.corePage(); corePage && !corePage->allowsLoadFromURL(request.url(), MainFrameMainResource::No)) {
+        if (completionHandler)
+            completionHandler({ });
+        return;
+    }
+
+    if (!webkitWebPageShouldAllowRequest(webPage, webFrame, request, WEBKIT_URI_REQUEST_KIND_PRECONNECT)) {
         if (completionHandler)
             completionHandler({ });
         return;

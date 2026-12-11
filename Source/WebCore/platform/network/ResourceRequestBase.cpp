@@ -106,6 +106,8 @@ void ResourceRequestBase::setAsIsolatedCopy(const ResourceRequest& other)
     setDidFilterLinkDecoration(other.didFilterLinkDecoration());
     setIsPrivateTokenUsageByThirdPartyAllowed(other.isPrivateTokenUsageByThirdPartyAllowed());
     setLatchedThirdPartyCookieBlockingDecision(other.latchedThirdPartyCookieBlockingDecision());
+    setIsLinkPreload(other.isLinkPreload());
+    setIsLinkPrefetch(other.isLinkPrefetch());
 }
 
 bool ResourceRequestBase::isEmpty() const
@@ -776,6 +778,12 @@ bool equalIgnoringHeaderFields(const ResourceRequestBase& a, const ResourceReque
         return false;
 
     if (a.requester() != b.requester())
+        return false;
+
+    if (a.isLinkPreload() != b.isLinkPreload())
+        return false;
+
+    if (a.isLinkPrefetch() != b.isLinkPrefetch())
         return false;
 
     return arePointingToEqualData(a.httpBody(), b.httpBody());

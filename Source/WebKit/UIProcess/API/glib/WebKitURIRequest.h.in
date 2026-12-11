@@ -49,6 +49,28 @@ struct _WebKitURIRequestClass {
 
 WEBKIT_DECLARE_FINAL_TYPE (WebKitURIRequest, webkit_uri_request, WEBKIT, URI_REQUEST, GObject)
 
+/**
+ * WebKitURIRequestKind:
+ * @WEBKIT_URI_REQUEST_KIND_NAVIGATION: A main frame or subframe navigation.
+ * @WEBKIT_URI_REQUEST_KIND_SUBRESOURCE: A subresource such as image, script, stylesheet, XHR or fetch.
+ * @WEBKIT_URI_REQUEST_KIND_PRELOAD: A preload triggered by <link rel=preload> or modulepreload.
+ * @WEBKIT_URI_REQUEST_KIND_PREFETCH: A prefetch triggered by <link rel=prefetch>.
+ * @WEBKIT_URI_REQUEST_KIND_PRECONNECT: A preconnect triggered by <link rel=preconnect>. The URI is the origin (e.g. https://example.com/).
+ * @WEBKIT_URI_REQUEST_KIND_DNS_PREFETCH: A DNS prefetch triggered by <link rel=dns-prefetch>. The URI is just the hostname (e.g. example.com), not a full URL.
+ *
+ * Enum values used to denote the kind of a #WebKitURIRequest.
+ *
+ * Since: 2.56
+ */
+typedef enum {
+    WEBKIT_URI_REQUEST_KIND_NAVIGATION,
+    WEBKIT_URI_REQUEST_KIND_SUBRESOURCE,
+    WEBKIT_URI_REQUEST_KIND_PRELOAD,
+    WEBKIT_URI_REQUEST_KIND_PREFETCH,
+    WEBKIT_URI_REQUEST_KIND_PRECONNECT,
+    WEBKIT_URI_REQUEST_KIND_DNS_PREFETCH
+} WebKitURIRequestKind;
+
 WEBKIT_API WebKitURIRequest *
 webkit_uri_request_new              (const gchar      *uri);
 
@@ -64,6 +86,9 @@ webkit_uri_request_get_http_method  (WebKitURIRequest *request);
 
 WEBKIT_API SoupMessageHeaders *
 webkit_uri_request_get_http_headers (WebKitURIRequest *request);
+
+WEBKIT_API WebKitURIRequestKind
+webkit_uri_request_get_kind         (WebKitURIRequest *request);
 
 G_END_DECLS
 

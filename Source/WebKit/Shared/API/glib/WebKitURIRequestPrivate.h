@@ -30,6 +30,7 @@
 #include <WebCore/ResourceRequest.h>
 
 WebKitURIRequest* webkitURIRequestCreateForResourceRequest(const WebCore::ResourceRequest&);
+WebKitURIRequest* webkitURIRequestCreateForResourceRequest(const WebCore::ResourceRequest&, WebKitURIRequestKind);
 void webkitURIRequestGetResourceRequest(WebKitURIRequest*, WebCore::ResourceRequest&);
 
 #endif // WebKitURIRequestPrivate_h

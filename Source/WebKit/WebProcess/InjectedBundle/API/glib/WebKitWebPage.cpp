@@ -42,6 +42,7 @@
 #include "WebKitWebEditorPrivate.h"
 #include "WebKitWebFormManagerPrivate.h"
 #include "WebKitWebHitTestResultPrivate.h"
+#include "WebFrame.h"
 #include "WebKitWebPagePrivate.h"
 #include "WebKitWebProcessEnumTypes.h"
 #include "WebPageProxyMessages.h"
@@ -153,6 +154,13 @@ typedef HashMap<WebFrame*, Ref<WebKitFrameWrapper>> WebFrameMap;
 static WebFrameMap& webFrameMap()
 {
     static NeverDestroyed<WebFrameMap> map;
+    return map;
+}
+
+using WebPageMap = HashMap<WebKit::WebPage*, WebKitWebPage*>;
+static WebPageMap& webPageMap()
+{
+    static NeverDestroyed<WebPageMap> map;
     return map;
 }
 
@@ -311,9 +319,16 @@ public:
     }
 
 private:
-    void willSendRequestForFrame(WebPage& page, WebFrame&, WebCore::ResourceLoaderIdentifier identifier, ResourceRequest& resourceRequest, const ResourceResponse& redirectResourceResponse) override
+    void willSendRequestForFrame(WebPage& page, WebFrame& webFrame, WebCore::ResourceLoaderIdentifier identifier, ResourceRequest& resourceRequest, const ResourceResponse& redirectResourceResponse) override
     {
-        GRefPtr<WebKitURIRequest> request = adoptGRef(webkitURIRequestCreateForResourceRequest(resourceRequest));
+        WebKitURIRequestKind kind = WEBKIT_URI_REQUEST_KIND_SUBRESOURCE;
+        if (resourceRequest.isLinkPreload())
+            kind = WEBKIT_URI_REQUEST_KIND_PRELOAD;
+        else if (resourceRequest.isLinkPrefetch())
+            kind = WEBKIT_URI_REQUEST_KIND_PREFETCH;
+        else if (resourceRequest.requester() == ResourceRequestRequester::Main)
+            kind = WEBKIT_URI_REQUEST_KIND_NAVIGATION;
+        GRefPtr<WebKitURIRequest> request = adoptGRef(webkitURIRequestCreateForResourceRequest(resourceRequest, kind));
         GRefPtr<WebKitURIResponse> redirectResponse = !redirectResourceResponse.isNull() ? adoptGRef(webkitURIResponseCreateForResourceResponse(redirectResourceResponse)) : nullptr;
 
         gboolean returnValue;
@@ -490,7 +505,10 @@ static void worldDestroyed(WebKitWebPage* webPage, WebKitScriptWorld* world)
 
 static void webkitWebPageDispose(GObject* object)
 {
-    auto* priv = WEBKIT_WEB_PAGE(object)->priv;
+    auto* webPage = WEBKIT_WEB_PAGE(object);
+    auto* priv = webPage->priv;
+    if (priv->webPage)
+        webPageMap().remove(priv->webPage);
     for (auto* world : priv->formManagerMap.keys())
         g_object_weak_unref(G_OBJECT(world), reinterpret_cast<GWeakNotify>(worldDestroyed), object);
     priv->formManagerMap.clear();
@@ -801,6 +819,7 @@ WebKitWebPage* webkitWebPageCreate(WebPage* webPage)
 {
     WebKitWebPage* page = WEBKIT_WEB_PAGE(g_object_new(WEBKIT_TYPE_WEB_PAGE, NULL));
     page->priv->webPage = webPage;
+    webPageMap().set(webPage, page);
 
     webPage->setInjectedBundleResourceLoadClient(makeUnique<PageResourceLoadClient>(page));
     webPage->setInjectedBundlePageLoaderClient(makeUnique<PageLoaderClient>(page));
@@ -811,6 +830,43 @@ WebKitWebPage* webkitWebPageCreate(WebPage* webPage)
     webPage->setInjectedBundleUIClient(makeUnique<PageUIClient>(page));
 
     return page;
+}
+
+bool webkitWebPageShouldAllowRequest(WebKit::WebPage& webPage, WebKit::WebFrame& webFrame, WebCore::ResourceRequest& resourceRequest, WebKitURIRequestKind kind)
+{
+    auto* webkitPage = webPageMap().get(&webPage);
+    if (!webkitPage)
+        return true;
+
+    GRefPtr<WebKitURIRequest> request = adoptGRef(webkitURIRequestCreateForResourceRequest(resourceRequest, kind));
+    gboolean returnValue = FALSE;
+    g_signal_emit(webkitPage, signals[SEND_REQUEST], 0, request.get(), nullptr, &returnValue);
+    if (returnValue) {
+        resourceRequest = { };
+        return false;
+    }
+
+    webkitURIRequestGetResourceRequest(request.get(), resourceRequest);
+    return true;
+}
+
+bool webkitWebPageShouldAllowDNSPrefetch(WebKit::WebPage& webPage, String& hostname)
+{
+    if (hostname.isEmpty())
+        return false;
+    auto* webkitPage = webPageMap().get(&webPage);
+    if (!webkitPage)
+        return true;
+    auto utf8 = makeUTF8CString(hostname);
+    GRefPtr<WebKitURIRequest> request = adoptGRef(WEBKIT_URI_REQUEST(g_object_new(WEBKIT_TYPE_URI_REQUEST, "uri", utf8.data(), "kind", WEBKIT_URI_REQUEST_KIND_DNS_PREFETCH, nullptr)));
+    gboolean returnValue = FALSE;
+    g_signal_emit(webkitPage, signals[SEND_REQUEST], 0, request.get(), nullptr, &returnValue);
+    if (returnValue)
+        return false;
+    String newHostname = String::fromLatin1(webkit_uri_request_get_uri(request.get()));
+    if (newHostname != hostname)
+        hostname = newHostname;
+    return true;
 }
 
 void webkitWebPageDidReceiveUserMessage(WebKitWebPage* webPage, UserMessage&& message, CompletionHandler<void(UserMessage&&)>&& completionHandler)

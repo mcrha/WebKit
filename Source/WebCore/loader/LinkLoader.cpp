@@ -448,6 +448,7 @@ RefPtr<LinkPreloadResourceClient> LinkLoader::preloadIfNeeded(const LinkLoadPara
     linkRequest.setInitiatorType("link"_s);
     linkRequest.setIgnoreForRequestCount(true);
     linkRequest.setIsLinkPreload();
+    linkRequest.resourceRequest().setIsLinkPreload(true);
 
     RefPtr<CachedResource> cachedLinkResource;
     if (auto result = protect(document.cachedResourceLoader())->preload(type.value(), WTF::move(linkRequest)))
@@ -489,7 +490,9 @@ void LinkLoader::prefetchIfNeeded(const LinkLoadParameters& params, Document& do
     options.cachingPolicy = CachingPolicy::DisallowCaching;
     options.referrerPolicy = params.referrerPolicy;
     options.nonce = params.nonce;
-    if (auto result = protect(document.cachedResourceLoader())->requestLinkResource(type, CachedResourceRequest(ResourceRequest { document.encodingParseURL(params.href.string()) }, options, priority)))
+    CachedResourceRequest prefetchRequest { ResourceRequest { document.encodingParseURL(params.href.string()) }, options, priority };
+    prefetchRequest.resourceRequest().setIsLinkPrefetch(true);
+    if (auto result = protect(document.cachedResourceLoader())->requestLinkResource(type, WTF::move(prefetchRequest)))
         m_cachedLinkResource = WTF::move(result.value());
     else
         m_cachedLinkResource = nullptr;

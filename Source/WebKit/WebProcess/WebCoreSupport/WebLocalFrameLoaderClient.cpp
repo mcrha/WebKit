@@ -25,6 +25,7 @@
 
 #include "config.h"
 #include "WebLocalFrameLoaderClient.h"
+#include "../InjectedBundle/API/glib/WebKitWebPagePrivate.h"
 
 #include "APIInjectedBundleFormClient.h"
 #include "APIInjectedBundlePageLoaderClient.h"
@@ -2157,7 +2158,12 @@ void WebLocalFrameLoaderClient::contentFilterDidBlockLoad(WebCore::ContentFilter
 
 void WebLocalFrameLoaderClient::prefetchDNS(const String& hostname)
 {
-    WebProcess::singleton().prefetchDNS(hostname);
+    String mutableHostname = hostname;
+    if (RefPtr webPage = m_frame->page()) {
+        if (!webkitWebPageShouldAllowDNSPrefetch(*webPage, mutableHostname))
+            return;
+    }
+    WebProcess::singleton().prefetchDNS(mutableHostname);
 }
 
 void WebLocalFrameLoaderClient::sendH2Ping(const URL& url, CompletionHandler<void(std::expected<Seconds, ResourceError>&&)>&& completionHandler)
